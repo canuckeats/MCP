@@ -2,21 +2,46 @@
 
 Get from zero to a live tool call in under 5 minutes.
 
-## Prerequisites
+---
 
-- An API key (email hello@canuckeats.com)
-- Any HTTP client (`curl`, Python, Node.js, or an MCP-compatible client library)
+## Step 1 — Get an API Key
+
+Registration is free and instant. No email confirmation required.
+
+```bash
+curl -X POST https://mcp.canuckeats.com/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_name": "MyFoodAgent",
+    "email": "you@yourproject.com",
+    "description": "AI assistant that orders food for remote teams"
+  }'
+```
+
+**Response:**
+```json
+{
+  "api_key": "your-api-key-shown-once",
+  "key_id": "uuid",
+  "scopes": ["catalog:read", "orders:write"],
+  "mcp_endpoint": "https://mcp.canuckeats.com/mcp"
+}
+```
+
+**Save the `api_key` immediately — it is shown only once.**
+
+If you lose it, register again with a different email address. Limits: 5 registrations per IP per 24 hours, one key per email.
 
 ---
 
-## Using an MCP Client Library (Recommended for Agents)
+## Step 2 — Connect to the MCP Endpoint
 
-The cleanest integration uses the official MCP SDK. The server speaks [MCP 2025-11-05](https://modelcontextprotocol.io/specification/2025-11-05) Streamable HTTP transport.
+The server is at `https://mcp.canuckeats.com/mcp` and speaks [MCP 2024-11-05](https://modelcontextprotocol.io/specification/2025-11-05) Streamable HTTP transport.
 
 ### Python
 
 ```python
-import asyncio
+import asyncio, json
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
@@ -32,7 +57,6 @@ async def main():
             
             # List all cities
             result = await session.call_tool("list_cities", {})
-            import json
             cities = json.loads(result.content[0].text)
             print(f"Found {len(cities)} cities")
             
@@ -75,7 +99,7 @@ const menuResult = await client.callTool({
   arguments: { restaurant_id: 2071 }
 });
 const menu = JSON.parse(menuResult.content[0].text);
-console.log(`${menu.length} sections, ${menu.flatMap(s => s.items).length} items`);
+console.log(`${menu.length} sections, ${menu.flatMap((s: any) => s.items).length} items`);
 ```
 
 ---

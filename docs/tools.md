@@ -4,6 +4,63 @@ All tools follow MCP JSON-RPC 2.0 protocol. Tool results are returned as `result
 
 ---
 
+## `POST /register` — Get an API Key (Self-Service)
+
+Before making any tool calls you need an API key. Registration is free, instant, and requires no email confirmation.
+
+**Endpoint:** `POST https://mcp.canuckeats.com/register`  
+**Auth required:** None
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `agent_name` | string | Yes | Name of your agent or project (3–200 chars) |
+| `email` | string | Yes | Your email — one key per address, disposable addresses rejected |
+| `description` | string | Yes | What your agent does (10–500 chars) |
+| `intended_use` | string | No | Optional additional context |
+
+**Example request:**
+```bash
+curl -X POST https://mcp.canuckeats.com/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_name": "LunchBot",
+    "email": "you@yourproject.com",
+    "description": "Orders lunch for remote teams using AI"
+  }'
+```
+
+**Response (201):**
+```json
+{
+  "api_key": "your-api-key-shown-once",
+  "key_id": "uuid",
+  "scopes": ["catalog:read", "orders:write"],
+  "medusa_customer_id": "cus_...",
+  "mcp_endpoint": "https://mcp.canuckeats.com/mcp",
+  "docs": "https://github.com/canuckeats/MCP",
+  "message": "Registration successful. Keep your API key secure — it is shown only once and cannot be retrieved again."
+}
+```
+
+**The API key is shown exactly once.** Save it immediately. If lost, register again with a different email address.
+
+**Limits:**
+- 5 registrations per IP per 24 hours
+- 1 key per email address
+- Disposable/temporary email addresses are rejected
+
+**Error responses:**
+
+| Status | Meaning |
+|--------|---------|
+| 400 | Validation failed — `details` array lists the specific errors |
+| 429 | Rate limited (too many registrations from this IP, or email already registered) |
+| 500 | Server error — contact hello@canuckeats.com |
+
+---
+
 ## `list_cities`
 
 List all Canadian cities with active restaurant coverage.
