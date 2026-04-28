@@ -1,0 +1,143 @@
+{
+  "service": "canuckeats-mcp",
+  "version": "1.0.0",
+  "endpoint": "https://mcp.canuckeats.com/mcp",
+  "protocol": "MCP 2024-11-05",
+  "transport": "streamable-http",
+  "auth": {
+    "type": "bearer",
+    "header": "Authorization",
+    "format": "Bearer {api_key}"
+  },
+  "tools": [
+    {
+      "name": "list_cities",
+      "description": "List all Canadian cities with active restaurant coverage on Canuckeats.",
+      "parameters": {},
+      "returns": "City[] — slug, name, region, country, restaurant_count, open_count"
+    },
+    {
+      "name": "search_restaurants",
+      "description": "Search restaurants in a specific city. Returns all restaurants by default (open status not always current), sorted by delivery time.",
+      "parameters": {
+        "city_slug": { "type": "string", "required": true, "description": "City slug from list_cities (e.g. 'calgary-ab')" },
+        "query": { "type": "string", "required": false, "description": "Name search filter" },
+        "cuisine": { "type": "string", "required": false, "description": "Cuisine tag filter (e.g. 'pizza', 'sushi')" },
+        "price_range": { "type": "string", "required": false, "enum": ["$", "$$", "$$$", "$$$$"] },
+        "include_closed": { "type": "boolean", "required": false, "default": true },
+        "limit": { "type": "integer", "required": false, "default": 20, "min": 1, "max": 50 },
+        "offset": { "type": "integer", "required": false, "default": 0 }
+      },
+      "returns": "{ restaurants: Restaurant[], total: number }"
+    },
+    {
+      "name": "get_restaurant",
+      "description": "Get full details for a specific restaurant by ID.",
+      "parameters": {
+        "restaurant_id": { "type": "integer", "required": true }
+      },
+      "returns": "Restaurant — full details including hours_json and description"
+    },
+    {
+      "name": "get_menu",
+      "description": "Get the full menu for a restaurant, organized by section. Each item includes source_id needed for create_order.",
+      "parameters": {
+        "restaurant_id": { "type": "integer", "required": true }
+      },
+      "returns": "MenuSection[] — sections with items, prices, modifier_groups"
+    },
+    {
+      "name": "validate_order",
+      "description": "Preview order total before committing. No charge, no order created. Returns exact line items and cost breakdown.",
+      "parameters": {
+        "restaurant_id": { "type": "integer", "required": true },
+        "items": {
+          "type": "array",
+          "required": true,
+          "items": {
+            "menu_item_id": { "type": "integer", "required": true },
+            "quantity": { "type": "integer", "required": false, "default": 1 },
+            "modifiers": {
+              "type": "array",
+              "required": false,
+              "items": {
+                "name": { "type": "string" },
+                "choice": { "type": "string" },
+                "price_delta_cents": { "type": "integer", "default": 0 }
+              }
+            },
+            "special_instructions": { "type": "string", "required": false }
+          }
+        }
+      },
+      "returns": "{ restaurant, line_items, subtotal_cents, delivery_fee_cents, service_fee_cents, estimated_tax_cents, estimated_total_cents }"
+    },
+    {
+      "name": "create_order",
+      "description": "Create an order. Returns a Stripe PaymentIntent — no charge yet. Call confirm_payment to complete the purchase.",
+      "parameters": {
+        "restaurant_id": { "type": "integer", "required": true },
+        "items": { "type": "array", "required": true, "description": "Same format as validate_order items" },
+        "customer": {
+          "type": "object",
+          "required": true,
+          "properties": {
+            "name": { "type": "string", "required": true },
+            "email": { "type": "string", "required": true },
+            "phone": { "type": "string", "required": true }
+          }
+        },
+        "delivery_address": {
+          "type": "object",
+          "required": true,
+          "properties": {
+            "line1": { "type": "string", "required": true },
+            "line2": { "type": "string", "required": false },
+            "city": { "type": "string", "required": true },
+            "province": { "type": "string", "required": true, "description": "Two-letter Canadian province code" },
+            "postal_code": { "type": "string", "required": true },
+            "notes": { "type": "string", "required": false }
+          }
+        },
+        "tip_cents": { "type": "integer", "required": true, "min": 0, "max": 10000 },
+        "dropoff_type": { "type": "string", "required": false, "default": "LEAVE_AT_DOOR", "enum": ["LEAVE_AT_DOOR", "MEET_AT_DOOR", "MEET_OUTSIDE", "MEET_IN_LOBBY"] },
+        "fulfillment_mode": { "type": "string", "required": false, "default": "delivery", "enum": ["delivery", "pickup"] },
+        "scheduled_for": { "type": "string", "required": false, "description": "ISO 8601 timestamp for scheduled delivery" }
+      },
+      "returns": "{ order_id, stripe_payment_intent_id, client_secret, total_cents, subtotal_cents, delivery_fee_cents, service_fee_cents, platform_fee_cents, tip_cents, tax_cents, tax_breakdown }"
+    },
+    {
+      "name": "confirm_payment",
+      "description": "Confirm and capture payment for an order. This charges the card and dispatches the order to the delivery platform. Irreversible.",
+      "parameters": {
+        "order_id": { "type": "string", "required": true, "format": "uuid" },
+        "stripe_payment_intent_id": { "type": "string", "required": true, "description": "pi_... from create_order" },
+        "stripe_payment_method_id": { "type": "string", "required": true, "description": "pm_... Stripe payment method ID" }
+      },
+      "returns": "{ success, order_id, charge_id, status, message }"
+    },
+    {
+      "name": "get_order_status",
+      "description": "Get the current status of an order including payment status, delivery tracking, and ETA.",
+      "parameters": {
+        "order_id": { "type": "string", "required": true, "format": "uuid" }
+      },
+      "returns": "{ id, status, payment_status, restaurant_name, total_cents, created_at, ue_tracking_url, ue_eta_text, forwarding_attempts }"
+    }
+  ],
+  "order_flow": [
+    "list_cities → find city slug",
+    "search_restaurants → find restaurant id",
+    "get_menu → find menu_item_id values and modifier options",
+    "validate_order → preview total (optional but recommended)",
+    "create_order → get order_id and stripe_payment_intent_id",
+    "confirm_payment → charge card and dispatch order",
+    "get_order_status → track until delivered"
+  ],
+  "coverage": {
+    "cities": 89,
+    "restaurants": 17000,
+    "country": "Canada",
+    "platforms": ["ubereats", "doordash"]
+  }
+}
